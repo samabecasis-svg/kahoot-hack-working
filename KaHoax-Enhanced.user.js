@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         KaHoax Enhanced
-// @version      2.0.0
+// @version      2.0.1
 // @description  Enhanced KaHoax with password protection, score answer mode, hide/shutoff hotkeys
 // @namespace    https://github.com/KRWCLASSIC
 // @match        https://kahoot.it/*
@@ -8,7 +8,7 @@
 // @grant        none
 // ==/UserScript==
 (function() {
-    var Version = '2.0.0';
+    var Version = '2.0.1';
     const PASSWORD = '8888'; // Password to enable hacks
     let isEnabled = false; // Whether hacks are enabled
     
@@ -27,9 +27,12 @@
     var Answered_PPT = 900;
     var autoAnswer = false;
     var showAnswers = false;
-    var scoreAnswerMode = false; // New: Score answer mode
-    var inputLag = 100; // Ping compensation
+    var scoreAnswerMode = false;
+    var inputLag = 100;
     var lastValidQuizID = null;
+    
+    // Declare UI elements at top level so hotkeys can access them
+    let uiElement, inputBox, handleInputChange, hideButton, closeButton;
 
     // --- PASSWORD PROTECTION UI ---
     function showPasswordPrompt() {
@@ -133,7 +136,7 @@
         return uuidPattern.test(str);
     }
 
-    function updateQuestionsList(questionsData) {
+    function updateQuestionsList(questionsData, questionList, noQuestionsMsg) {
         questionList.innerHTML = '';
         
         if (!questionsData || questionsData.length === 0) {
@@ -320,37 +323,10 @@
             questionList.appendChild(noQuestionsMsg);
         }
     }
-    
-    function resetUI(restoreLastValidID = false) {
-        inputBox.value = restoreLastValidID && lastValidQuizID ? lastValidQuizID : "";
-        inputBox.style.backgroundColor = '#333333';
-        dropdown.style.display = 'none';
-        dropdownCloseButton.style.display = 'none';
-        
-        if (restoreLastValidID && lastValidQuizID) {
-            handleInputChange();
-            return;
-        }
-        
-        questions = [];
-        info.numQuestions = 0;
-        info.questionNum = -1;
-        info.lastAnsweredQuestion = -1;
-        questionsLabel.textContent = 'Question 0 / ?';
-        
-        updateQuestionsList([]);
-        
-        lastKnownPin = null;
-        gamePinLabel.textContent = 'None';
-        gamePinBox.removeAttribute('data-pin');
-        gamePinBox.removeAttribute('data-has-pin');
-        gamePinBox.style.cursor = 'default';
-        copyIcon.style.display = 'none';
-    }
 
     // --- UI CREATION ---
     function initializeUI() {
-        const uiElement = document.createElement('div');
+        uiElement = document.createElement('div');
         uiElement.className = 'floating-ui';
         uiElement.style.position = 'fixed';
         uiElement.style.top = '5%';
@@ -408,7 +384,7 @@
 
         uiElement.appendChild(handle);
 
-        const closeButton = document.createElement('div');
+        closeButton = document.createElement('div');
         closeButton.className = 'close-button';
         closeButton.textContent = '✕';
         closeButton.style.position = 'absolute';
@@ -444,10 +420,10 @@
         handle.appendChild(minimizeButton);
 
         // Hide button
-        const hideButton = document.createElement('div');
+        hideButton = document.createElement('div');
         hideButton.className = 'hide-button';
         hideButton.textContent = '⊗';
-        hideButton.title = 'Press H to hide/show (Hotkey)';
+        hideButton.title = 'Press Ctrl+Shift+X to hide/show (Hotkey)';
         hideButton.style.color = 'white';
         hideButton.style.position = 'absolute';
         hideButton.style.top = '0';
@@ -482,7 +458,7 @@
         inputContainer.style.width = '90%';
         inputContainer.style.margin = '0 auto 15px auto';
 
-        const inputBox = document.createElement('input');
+        inputBox = document.createElement('input');
         inputBox.type = 'text';
         inputBox.style.color = '#ffffff';
         inputBox.placeholder = 'Quiz Id or search for the Quiz here...';
@@ -498,12 +474,6 @@
         inputBox.style.backgroundColor = '#333333';
         inputBox.style.boxSizing = 'border-box';
         inputContainer.appendChild(inputBox);
-
-        inputBox.addEventListener('input', function() {
-            if (inputBox.value.trim() === "") {
-                resetUI();
-            }
-        });
 
         const buttonContainer = document.createElement('div');
         buttonContainer.style.display = 'flex';
@@ -574,7 +544,6 @@
         enterButton.style.borderRadius = '5px';
         enterButton.style.padding = '8px';
         enterButton.style.transition = 'background-color 0.3s';
-        enterButton.addEventListener('click', handleInputChange);
         enterButton.addEventListener('mouseover', () => {
             enterButton.style.backgroundColor = '#5a6268';
         });
@@ -653,10 +622,11 @@
             navigator.clipboard.readText()
                 .then(text => {
                     const cleanedText = text.trim();
-                    console.clear(); // Auto clear console when pasted
+                    console.clear();
                     
                     if (isValidGameId(cleanedText)) {
                         inputBox.value = cleanedText;
+                        handleInputChange();
                         const originalColor = pasteButton.style.backgroundColor;
                         pasteButton.style.backgroundColor = '#4CAF50';
                         setTimeout(() => {
@@ -730,9 +700,6 @@
         dropdownCloseButton.style.fontSize = '0.8em';
         dropdownCloseButton.style.display = 'none';
         dropdownCloseButton.style.marginRight = '10px';
-        dropdownCloseButton.addEventListener('click', function() {
-            resetUI(true);
-        });
         dropdownHeader.appendChild(dropdownCloseButton);
         dropdown.appendChild(dropdownHeader);
 
@@ -1064,16 +1031,6 @@
         questionsLabel.style.color = 'white';
         uiElement.appendChild(questionsLabel);
         
-        // Game PIN container
-        const gamePinContainer = document.createElement('div');
-        gamePinContainer.style.display = 'flex';
-        gamePinContainer.style.flexDirection = 'row';
-        gamePinContainer.style.alignItems = 'center';
-        gamePinContainer.style.justifyContent = 'center';
-        gamePinContainer.style.margin = '0 0 8px 0';
-        gamePinContainer.style.width = '100%';
-        gamePinContainer.style.gap = '6px';
-        
         // All Questions browser section
         const allQuestionsContainer = document.createElement('div');
         allQuestionsContainer.style.display = 'flex';
@@ -1188,93 +1145,6 @@
             }
         });
         
-        // Title label
-        const gamePinTitle = document.createElement('span');
-        gamePinTitle.textContent = 'Game PIN:';
-        gamePinTitle.style.fontFamily = '"Montserrat", "Helvetica Neue", Helvetica, Arial, sans-serif';
-        gamePinTitle.style.fontSize = '0.9em';
-        gamePinTitle.style.color = 'white';
-        gamePinContainer.appendChild(gamePinTitle);
-        
-        // PIN Box
-        const gamePinBox = document.createElement('div');
-        gamePinBox.style.display = 'inline-flex';
-        gamePinBox.style.alignItems = 'center';
-        gamePinBox.style.justifyContent = 'center';
-        gamePinBox.style.width = 'fit-content';
-        gamePinBox.style.minWidth = '80px';
-        gamePinBox.style.maxWidth = '130px';
-        gamePinBox.style.padding = '2px 6px';
-        gamePinBox.style.backgroundColor = '#333';
-        gamePinBox.style.border = '1px solid #444';
-        gamePinBox.style.borderRadius = '3px';
-        gamePinBox.style.cursor = 'default';
-        gamePinBox.style.transition = 'all 0.2s ease';
-        gamePinBox.style.whiteSpace = 'nowrap';
-        gamePinBox.style.overflow = 'hidden';
-        gamePinBox.style.textOverflow = 'ellipsis';
-        
-        // PIN Text
-        const gamePinLabel = document.createElement('span');
-        gamePinLabel.textContent = 'None';
-        gamePinLabel.style.fontFamily = '"Montserrat", "Helvetica Neue", Helvetica, Arial, sans-serif';
-        gamePinLabel.style.fontSize = '0.9em';
-        gamePinLabel.style.color = 'white';
-        gamePinLabel.style.marginRight = '3px';
-        gamePinLabel.style.flex = '1';
-        gamePinLabel.style.textAlign = 'center';
-        gamePinLabel.style.minWidth = '40px';
-        gamePinLabel.style.display = 'inline-block';
-        
-        // Copy icon
-        const copyIcon = document.createElement('span');
-        copyIcon.innerHTML = `
-            <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-            </svg>
-        `;
-        copyIcon.style.color = '#999';
-        copyIcon.style.display = 'none';
-        copyIcon.style.verticalAlign = 'middle';
-        copyIcon.style.flexShrink = '0';
-        copyIcon.style.lineHeight = '1';
-        
-        gamePinBox.appendChild(gamePinLabel);
-        gamePinBox.appendChild(copyIcon);
-        gamePinContainer.appendChild(gamePinBox);
-        
-        gamePinBox.addEventListener('mouseover', () => {
-            if (gamePinBox.getAttribute('data-has-pin') === 'true') {
-                gamePinBox.style.backgroundColor = '#444';
-                copyIcon.style.color = '#03A9F4';
-            }
-        });
-        
-        gamePinBox.addEventListener('mouseout', () => {
-            gamePinBox.style.backgroundColor = '#333';
-            copyIcon.style.color = '#999';
-        });
-        
-        gamePinBox.addEventListener('click', () => {
-            const pin = gamePinBox.getAttribute('data-pin');
-            if (pin) {
-                navigator.clipboard.writeText(pin).then(() => {
-                    const originalText = gamePinLabel.textContent;
-                    gamePinLabel.textContent = 'Copied!';
-                    copyIcon.style.color = '#4CAF50';
-                    gamePinBox.style.backgroundColor = 'rgba(76, 175, 80, 0.2)';
-                    
-                    setTimeout(() => {
-                        gamePinLabel.textContent = originalText;
-                        copyIcon.style.color = '#999';
-                        gamePinBox.style.backgroundColor = '#333';
-                    }, 1000);
-                });
-            }
-        });
-        
-        uiElement.appendChild(gamePinContainer);
         uiElement.appendChild(allQuestionsContainer);
 
         closeButton.addEventListener('click', () => {
@@ -1293,7 +1163,6 @@
                 header4.style.display = 'none';
                 inputContainer.style.display = 'none';
                 questionsLabel.style.display = 'none';
-                gamePinContainer.style.display = 'none';
                 allQuestionsContainer.style.display = 'none';
                 sliderContainer.style.display = 'none';
                 answeringContainer.style.display = 'none';
@@ -1305,7 +1174,6 @@
                 header4.style.display = 'block';
                 inputContainer.style.display = 'flex';
                 questionsLabel.style.display = 'block';
-                gamePinContainer.style.display = 'flex';
                 allQuestionsContainer.style.display = 'flex';
                 uiElement.style.height = 'auto';
                 uiElement.style.maxHeight = '90vh';
@@ -1333,18 +1201,6 @@
                 uiElement.style.opacity = '1';
                 uiElement.style.pointerEvents = 'auto';
                 hideButton.style.backgroundColor = '#FF9800';
-            }
-        });
-
-        // Hotkey: H for hide/show
-        document.addEventListener('keydown', (e) => {
-            if (e.key.toLowerCase() === 'h') {
-                hideButton.click();
-            }
-            // Hotkey: S for shutoff
-            if (e.key.toLowerCase() === 's') {
-                console.clear(); // Auto clear console on shutoff
-                closeButton.click();
             }
         });
 
@@ -1426,109 +1282,10 @@
                                 if (!res.ok) throw new Error("Fetch failed");
                                 const data = await res.json();
                             
-                                if (item.classList.contains('expanded-item')) {
-                                    return;
-                                }
-                                
-                                item.classList.add('expanded-item');
-                                const originalItemStyles = {
-                                    display: item.style.display,
-                                    alignItems: item.style.alignItems,
-                                    padding: item.style.padding,
-                                    cursor: item.style.cursor,
-                                    borderBottom: item.style.borderBottom,
-                                    backgroundColor: item.style.backgroundColor,
-                                };
-                                const originalContent = item.innerHTML;
-                                
-                                item.innerHTML = '';
-                                
-                                const headerContainer = document.createElement('div');
-                                headerContainer.className = 'quiz-header-container';
-                                headerContainer.style.display = 'flex';
-                                headerContainer.style.alignItems = 'center';
-                                headerContainer.style.width = '100%';
-                                headerContainer.style.padding = '8px';
-                                headerContainer.style.boxSizing = 'border-box';
-                                headerContainer.style.cursor = 'pointer';
-                                
-                                const img = document.createElement('img');
-                                img.src = displayCover;
-                                img.alt = displayTitle;
-                                img.style.width = '40px';
-                                img.style.height = '40px';
-                                img.style.marginRight = '10px';
-                                img.style.borderRadius = '5px';
-                                img.style.objectFit = 'cover';
-                                headerContainer.appendChild(img);
-                                
-                                const text = document.createElement('span');
-                                text.textContent = displayTitle;
-                                text.style.fontFamily = '"Montserrat", "Helvetica Neue", Helvetica, Arial, sans-serif';
-                                text.style.color = '#ffffff';
-                                text.style.fontSize = '0.9em';
-                                text.style.wordBreak = 'break-word';
-                                text.style.flex = '1';
-                                headerContainer.appendChild(text);
-                                
-                                const contentContainer = document.createElement('div');
-                                contentContainer.className = 'quiz-content-container';
-                                contentContainer.style.width = '100%';
-                                contentContainer.style.marginTop = '10px';
-                                contentContainer.style.display = 'block';
-                                
-                                const questionCount = document.createElement('p');
-                                questionCount.textContent = `Questions: ${data.questions?.length || 0}`;
-                                questionCount.style.margin = '5px 0';
-                                questionCount.style.fontSize = '0.85em';
-                                questionCount.style.fontWeight = 'bold';
-                                questionCount.style.color = '#ffffff';
-                                questionCount.style.padding = '0 10px';
-                                contentContainer.appendChild(questionCount);
-                                
-                                const selectButton = document.createElement('button');
-                                selectButton.textContent = 'Select this quiz';
-                                selectButton.className = 'select-quiz-button';
-                                selectButton.style.display = 'block';
-                                selectButton.style.marginTop = '8px';
-                                selectButton.style.width = 'calc(100% - 20px)';
-                                selectButton.style.margin = '8px 10px';
-                                selectButton.style.padding = '8px 12px';
-                                selectButton.style.cursor = 'pointer';
-                                selectButton.style.color = '#ffffff';
-                                selectButton.style.fontWeight = 'bold';
-                                selectButton.style.backgroundColor = '#6c757d';
-                                selectButton.style.border = 'none';
-                                selectButton.style.borderRadius = '5px';
-                                selectButton.style.fontSize = '0.9em';
-                                selectButton.style.boxShadow = '0 2px 4px rgba(0,0,0,0.2)';
-                                selectButton.style.fontFamily = '"Montserrat", "Helvetica Neue", Helvetica, Arial, sans-serif';
-                                selectButton.style.transition = 'background-color 0.3s';
-
-                                selectButton.addEventListener('mouseover', () => {
-                                    selectButton.style.backgroundColor = '#5a6268';
-                                });
-
-                                selectButton.addEventListener('mouseout', () => {
-                                    selectButton.style.backgroundColor = '#6c757d';
-                                });
-
-                                selectButton.addEventListener('click', (e) => {
-                                    e.stopPropagation();
-                                    inputBox.value = quizUUID;
-                                    dropdown.style.display = 'none';
-                                    dropdownCloseButton.style.display = 'none';
-                                    handleInputChange();
-                                });
-
-                                contentContainer.appendChild(selectButton);
-                                item.appendChild(headerContainer);
-                                item.appendChild(contentContainer);
-                                item.style.display = 'flex';
-                                item.style.flexDirection = 'column';
-                                item.style.alignItems = 'flex-start';
-                                item.style.borderBottom = '1px solid #444';
-                                
+                                inputBox.value = quizUUID;
+                                dropdown.style.display = 'none';
+                                dropdownCloseButton.style.display = 'none';
+                                handleInputChange();
                             } catch (err) {
                                 console.error("Preview fetch failed:", err);
                             }
@@ -1550,10 +1307,11 @@
               });
         }
 
-        function handleInputChange() {
+        handleInputChange = function() {
             var rawInput = inputBox.value;
             var quizID = sanitizeInput(rawInput);
             const url = 'https://damp-leaf-16aa.johnwee.workers.dev/api-proxy/' + encodeURIComponent(quizID);
+            console.log("Attempting to load quiz ID:", quizID);
             if (quizID !== "") {
                 fetch(url)
                     .then(response => {
@@ -1561,6 +1319,7 @@
                         return response.json();
                     })
                     .then(data => {
+                        console.log("Quiz loaded successfully:", data);
                         inputBox.style.backgroundColor = 'green';
                         dropdown.style.display = 'none';
                         dropdownCloseButton.style.display = 'none';
@@ -1568,7 +1327,7 @@
                         info.numQuestions = questions.length;
                         lastValidQuizID = quizID;
                         
-                        updateQuestionsList(data.questions);
+                        updateQuestionsList(data.questions, questionList, noQuestionsMsg);
                     })
                     .catch(error => {
                         console.error("Direct lookup error:", error);
@@ -1580,7 +1339,9 @@
                 inputBox.style.backgroundColor = '#333333';
                 info.numQuestions = 0;
             }
-        }
+        };
+
+        enterButton.addEventListener('click', handleInputChange);
 
         document.body.appendChild(uiElement);
         
@@ -1678,19 +1439,17 @@
             }, time - delay);
         }
 
-        // NEW: Score Answer Mode
         function scoreAnswer(question, time) {
             var delay = (question.type == 'multiple_select_quiz') ? 60 : 0;
             setTimeout(function() {
-                // Get current score increment element
                 const incrementElement = FindByAttributeValue("data-functional-selector", "score-increment", "span");
                 if (incrementElement) {
                     const scoreText = incrementElement.textContent;
                     const scoreMatch = scoreText.match(/\d+/);
                     if (scoreMatch) {
                         const score = parseInt(scoreMatch[0]);
-                        const lastDigit = score % 10; // Get last digit
-                        const answerIndex = lastDigit % question.answers.length; // Map digit to answer
+                        const lastDigit = score % 10;
+                        const answerIndex = lastDigit % question.answers.length;
                         
                         if (question.type == 'quiz') {
                             const key = (answerIndex + 1).toString();
@@ -1733,6 +1492,21 @@
             questionsLabel.textContent = 'Question ' + (info.questionNum + 1) + ' / ' + (info.numQuestions > 0 ? info.numQuestions : '?');
         }, 1);
     }
+
+    // Hotkeys: Ctrl+Shift+X for hide, Ctrl+Shift+K for shutoff
+    document.addEventListener('keydown', (e) => {
+        if (e.ctrlKey && e.shiftKey) {
+            if (e.key.toLowerCase() === 'x') {
+                e.preventDefault();
+                if (hideButton) hideButton.click();
+            }
+            if (e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                console.clear();
+                if (closeButton) closeButton.click();
+            }
+        }
+    });
 
     // Show password prompt on load
     showPasswordPrompt();
